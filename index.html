@@ -96,7 +96,7 @@
       <div class="origin" id="origin"></div>
       <div class="alts" id="alts"></div>
     </div>
-    <div id="results"><div class="msg">Type an address (or coordinates like <b>47.4979, 19.0402</b>) and press <b>Search</b>. The list shows the closest warehouses of the selected list by road, with estimated drive time.</div></div>
+    <div id="results"><div class="msg">Type an address (or coordinates like <b>47.4979, 19.0402</b>) and press <b>Search</b>. The list shows the 20 closest warehouses of the selected list, each with road distance and estimated drive time.</div></div>
     <footer class="note">Road distance and drive time: OSRM routing on OpenStreetMap data, passenger car, no live traffic – trucks usually take longer. Address search: OpenStreetMap Nominatim. Warehouse data: “Warehouses Locator” map export, 1 Dec 2026.</footer>
   </aside>
   <div id="map"></div>
@@ -107,7 +107,7 @@ const RAW = [["ADSJL01","ANDORRA","ANDORRA","ALL",42.52699,1.56813,""],["AEAUH02
 // [code, name, country, layer, lat, lon, extra]
 const WH = RAW.map(r => ({code:r[0], name:r[1], country:r[2], layer:r[3], lat:r[4], lon:r[5], extra:r[6]}));
 const COLORS = {ALL:'#222', NETAPP:'#01579B', COLT:'#5E9E2E'};
-const CANDIDATES = 25, SHOW_FIRST = 10;
+const CANDIDATES = 30, SHOW_FIRST = 20;
 const OSRM = 'https://router.project-osrm.org';
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 
