@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse Finder – nearest warehouse by road</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --yellow:#FFCC00; --yellow-soft:#FFE57F; --red:#D40511; --red-dark:#A8040D;
+    --ink:#1a1a1a; --muted:#666; --line:#e3e3e3; --bg:#f4f4f4; --white:#fff;
+    --c-all:#222; --c-netapp:#01579B; --c-colt:#5E9E2E;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:"Frutiger","Segoe UI",Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg)}
+  header{background:var(--yellow);height:64px;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:4px solid var(--red)}
+  .brand{font-weight:900;font-style:italic;color:var(--red);font-size:26px;letter-spacing:-0.5px;line-height:1}
+  .title{font-weight:700;font-size:18px}
+  .title small{display:block;font-weight:400;font-size:12px;color:#5a4a00}
+  main{display:flex;height:calc(100% - 64px)}
+  aside{width:430px;min-width:340px;background:var(--white);display:flex;flex-direction:column;border-right:1px solid var(--line)}
+  .panel{padding:18px 18px 12px;border-bottom:1px solid var(--line)}
+  label.lbl{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-bottom:6px}
+  .search{display:flex;gap:8px}
+  .search input{flex:1;font:inherit;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:4px;outline:none}
+  .search input:focus{border-color:var(--red);box-shadow:0 0 0 2px rgba(212,5,17,.15)}
+  button{font:inherit;cursor:pointer}
+  .btn{background:var(--red);color:#fff;border:0;border-radius:4px;padding:10px 16px;font-weight:700}
+  .btn:hover{background:var(--red-dark)}
+  .btn:disabled{opacity:.6;cursor:wait}
+  .seg{display:flex;margin-top:14px;border:1px solid var(--red);border-radius:4px;overflow:hidden}
+  .seg button{flex:1;background:#fff;border:0;border-right:1px solid var(--red);padding:9px 6px;font-weight:700;color:var(--red);font-size:14px}
+  .seg button:last-child{border-right:0}
+  .seg button .n{display:block;font-weight:400;font-size:11px;opacity:.8}
+  .seg button.on{background:var(--red);color:#fff}
+  .opts{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;color:var(--muted)}
+  .sortsel button{background:none;border:0;padding:2px 4px;color:var(--muted);text-decoration:underline dotted}
+  .sortsel button.on{color:var(--ink);font-weight:700;text-decoration:none}
+  .origin{font-size:13px;margin-top:10px;color:var(--muted);min-height:18px}
+  .origin b{color:var(--ink)}
+  .alts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .alts button{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px 9px;font-size:12px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .alts button:hover{border-color:var(--red)}
+  #results{flex:1;overflow:auto}
+  .msg{padding:22px 18px;color:var(--muted);font-size:14px;line-height:1.5}
+  .msg.err{color:var(--red)}
+  .item{display:grid;grid-template-columns:34px 1fr auto;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line);cursor:pointer;align-items:start}
+  .item:hover{background:#fffbe6}
+  .item.sel{background:var(--yellow-soft)}
+  .rank{width:28px;height:28px;border-radius:50%;background:var(--yellow);font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px}
+  .item:first-child .rank{background:var(--red);color:#fff}
+  .code{font-weight:800;font-size:15px}
+  .tag{display:inline-block;font-size:10px;font-weight:700;color:#fff;border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+  .tag.ALL{background:var(--c-all)} .tag.NETAPP{background:var(--c-netapp)} .tag.COLT{background:var(--c-colt)}
+  .sub{font-size:13px;color:var(--muted);margin-top:2px}
+  .nums{text-align:right;white-space:nowrap}
+  .time{font-weight:800;font-size:16px}
+  .km{font-size:13px;color:var(--muted)}
+  .gm{display:inline-block;margin-top:4px;font-size:12px;color:var(--red);text-decoration:none;font-weight:700}
+  .gm:hover{text-decoration:underline}
+  .more{display:block;width:calc(100% - 36px);margin:12px 18px;background:#fff;border:1px solid var(--red);color:var(--red);border-radius:4px;padding:8px;font-weight:700}
+  footer.note{padding:10px 18px;font-size:11px;color:var(--muted);border-top:1px solid var(--line);line-height:1.45}
+  #map{flex:1;min-height:300px}
+  .pin-origin{background:var(--red);width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--red)}
+  @media (max-width:820px){
+    main{flex-direction:column;height:auto}
+    aside{width:100%;min-width:0;border-right:0}
+    #results{max-height:none}
+    #map{height:55vh;flex:none}
+    header{height:auto;padding:12px 14px}
+    main{height:auto}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Warehouse Finder</div>
+  <div class="title">Nearest warehouse by road<small>EMEA warehouses · ALL EMEA customers, NetApp and COLT</small></div>
+</header>
+<main>
+  <aside>
+    <div class="panel">
+      <label class="lbl" for="q">Address</label>
+      <form class="search" id="f">
+        <input id="q" type="text" placeholder="e.g. Andrássy út 1, Budapest" autocomplete="off">
+        <button class="btn" id="go" type="submit">Search</button>
+      </form>
+      <div class="seg" id="seg">
+        <button type="button" data-l="ALL" class="on">ALL EMEA<span class="n"></span></button>
+        <button type="button" data-l="NETAPP">NetApp<span class="n"></span></button>
+        <button type="button" data-l="COLT">COLT<span class="n"></span></button>
+      </div>
+      <div class="opts">
+        <span>Sort by: <span class="sortsel" id="sort"><button type="button" data-s="time" class="on">drive time</button>·<button type="button" data-s="km">road km</button></span></span>
+      </div>
+      <div class="origin" id="origin"></div>
+      <div class="alts" id="alts"></div>
+    </div>
+    <div id="results"><div class="msg">Type an address (or coordinates like <b>47.4979, 19.0402</b>) and press <b>Search</b>. The list shows the closest warehouses of the selected list by road, with estimated drive time.</div></div>
+    <footer class="note">Road distance and drive time: OSRM routing on OpenStreetMap data, passenger car, no live traffic – trucks usually take longer. Address search: OpenStreetMap Nominatim. Warehouse data: “Warehouses Locator” map export, 1 Dec 2026.</footer>
+  </aside>
+  <div id="map"></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const RAW = [["ADSJL01","ANDORRA","ANDORRA","ALL",42.52699,1.56813,""],["AEAUH02","ABU DHABI","UNITED ARAB EMIRATES","ALL",24.431786,54.664124,""],["AEDXB05","DUBAI","UNITED ARAB EMIRATES","ALL",25.16,55.3,""],["AEDXB06","DUBAI (AAMRO)","UNITED ARAB EMIRATES","ALL",24.867,55.041,""],["AEJEA03","JEBEL ALI","UNITED ARAB EMIRATES","ALL",24.944376,55.079692,""],["AEJEA04","DHL Logistic LLC","UNITED ARAB EMIRATES","ALL",24.969,55.083,""],["AFKBL01","KABUL","AFGHANISTAN","ALL",34.527,69.19,""],["ALTIA01","TIRANA","ALBANIA","ALL",41.111,20.026,""],["ALU_KEMPTONPARK","ALU_KEMPTONPARK","SOUTH AFRICA","ALL",-26.096,28.27,""],["ALU_SZAZHALOMBATTA","ALU_SZAZHALOMBATTA","HUNGARY","ALL",47.317,18.895,""],["ATINN04","INNSBRUCK","AUSTRIA","ALL",47.28474,11.54583,""],["ATKDF06","GRAZ","AUSTRIA","ALL",46.96706,15.45295,""],["ATKLU07","KLAGENFURT","AUSTRIA","ALL",46.638313,14.343404,""],["ATSTP17","ST. POLTEN","AUSTRIA","ALL",48.174,15.625,""],["ATSZG03","SALZBURG","AUSTRIA","ALL",47.82411,13.053442,""],["ATVIE01","VIENNA","AUSTRIA","ALL",48.140661,16.454662,""],["ATWFT09","LOCHAU","AUSTRIA","ALL",47.533,9.74,""],["ATWLS02","WELS","AUSTRIA","ALL",48.23867,14.23124,""],["BASJJ01","SARAJEVO","BOSNIA AND HERZEGOVINA","ALL",43.876,18.307,""],["BEBRU01","MECHELEN","BELGIUM","ALL",51.05,4.447,""],["BEBRU04","SGS- Hazgo Machelen","BELGIUM","ALL",50.8995,4.456,""],["BEFHC09","LIEGE","BELGIUM","ALL",50.67478,5.53287,""],["BGSOF01","SOFIA","BULGARIA","ALL",42.6796,23.3923,""],["BGVAR02","VARNA","BULGARIA","ALL",43.2179,27.8744,""],["BHMAN01","MANAMA","BAHRAIN","ALL",26.204,50.595,""],["BYMSQ01","MINSK","BELARUS","ALL",53.916,27.749,""],["CDFIH01","KINSHASA","CONGO, DR","ALL",-4.320016,15.327892,""],["CHDRD01","DERENDINGEN","SWITZERLAND","ALL",47.20364,7.58022,""],["CHRMA03","ZURICH","SWITZERLAND","ALL",47.530842,8.528198,""],["CHTVR08","RIVERA","SWITZERLAND","ALL",46.15621,8.9323,""],["CHVRN06","GENEVA","SWITZERLAND","ALL",46.222,6.062,""],["CYLCA01","LARNACA","CYPRUS","ALL",34.90674,33.5692,""],["CZOSR04","MOSNOV","CZECH REPUBLIC","ALL",49.686,18.113,""],["CZPRE03","BRNO","CZECH REPUBLIC","ALL",48.984,16.513,""],["CZRCY01","PRAGUE","CZECH REPUBLIC","ALL",49.963567,14.620693,""],["DEAAH27","AACHEN","GERMANY","ALL",50.768,6.151,""],["DEBER01","BERLIN","GERMANY","ALL",52.326283,13.463577,""],["DEBFE12","BIELEFELD","GERMANY","ALL",51.929,8.584,""],["DEBRE13","BREMEN","GERMANY","ALL",53.0153,9.01795,""],["DECGN17","KÖLN","GERMANY","ALL",50.97765,6.88526,""],["DECOT28","COTTBUS","GERMANY","ALL",51.754,14.321,""],["DEDRE40","FRANKFURT (HHC)","GERMANY","ALL",50.005,8.693,""],["DEDUS02","DUSSELDORF","GERMANY","ALL",51.12329,6.96549,""],["DEERF26","ERFURT","GERMANY","ALL",50.987,11.118,""],["DEGIE30","GIESEN","GERMANY","ALL",50.492,8.661,""],["DEHAJ05","HANNOVER","GERMANY","ALL",52.443,9.701,""],["DEHAM04","HAMBURG","GERMANY","ALL",53.532,10.098,""],["DEKAS14","KASSEL","GERMANY","ALL",51.306,9.52,""],["DEKEL23","KIEL","GERMANY","ALL",54.3318,10.1106,""],["DEKES11","DRESDEN","GERMANY","ALL",51.071079,13.788848,""],["DELEJ01","LEIPZIG CWH","GERMANY","ALL",51.496346,12.083263,""],["DELEJ06","LEIPZIG","GERMANY","ALL",51.3188,12.3911,""],["DELEO09","STUTTGART","GERMANY","ALL",48.70551,9.24942,""],["DEMAG24","MAGDEBURG","GERMANY","ALL",52.1969,11.5988,""],["DEMHG00","MANNHEIM (Roche)","GERMANY","ALL",49.534,8.478,""],["DEMHG34","MANNHEIM","GERMANY","ALL",49.47525,8.528,""],["DEMUC07","MUNICH","GERMANY","ALL",48.354,11.836,""],["DEMWA03","FRANKFURT","GERMANY","ALL",50.005,8.692,""],["DENUE08","NUREMBERG","GERMANY","ALL",49.52078,11.00533,""],["DERSK15","ROSTOCK","GERMANY","ALL",54.0743,12.14,""],["DESCN01","SAARBRUCKEN","GERMANY","ALL",49.20526,7.02164,""],["DESCW22","SENNFELD","GERMANY","ALL",50.033,10.257,""],["DESIM01","Simmern","GERMANY","ALL",49.98486,7.552022,""],["DEULM16","AUGSBURG","GERMANY","ALL",48.383,10.943,""],["DEVIS21","VILLINGEN","GERMANY","ALL",48.085,8.547,""],["DEZEZ29","GERA","GERMANY","ALL",51.048,12.125,""],["DKAAL03","AALBORG","DENMARK","ALL",57.0409,10.02714,""],["DKBHL08","RONNE","DENMARK","ALL",55.091,14.736,""],["DKCPH02","COPENHAGEN","DENMARK","ALL",55.627,12.323,""],["DKHSS07","AARHUS","DENMARK","ALL",56.21083,10.22106,""],["DKVEJ01","FREDERICIA","DENMARK","ALL",55.55468,9.65919,""],["DZALG01","ALGIERS","ALGERIA","ALL",36.7294,3.1904,""],["EETLL02","TALLINN","ESTONIA","ALL",59.384019,24.717101,""],["EGALY02","ALEXANDRIA","EGYPT","ALL",31.19095,29.94048,""],["EGCAI03","GIZA","EGYPT","ALL",30.09,31.058,""],["EMC2_CORK","EMC2_CORK","IRELAND","ALL",51.91015,-8.25903,""],["ESAGP04","MALAGA","SPAIN","ALL",36.816,-4.211,""],["ESCEG12","VALLADOLID","SPAIN","ALL",41.6029,-4.69707,""],["ESCXQ02","MADRID","SPAIN","ALL",40.13839,-3.65322,""],["ESDHM05","SEVILLA","SPAIN","ALL",37.42869,-5.97716,""],["ESLCG16","La Coruña","SPAIN","ALL",43.328,-8.44,""],["ESMEA15","MERIDA","SPAIN","ALL",38.925,-6.386,""],["ESOVO06","OVIEDO","SPAIN","ALL",43.42278,-5.81445,""],["ESPMI13","PALMA DE MALLORCA","SPAIN","ALL",39.620494,2.715165,""],["ESSDM09","ZARAGOZA","SPAIN","ALL",41.642,-1.005,""],["ESSFU01","BARCELONA","SPAIN","ALL",41.557,2.261,""],["ESSIL08","VALENCIA","SPAIN","ALL",39.437823,-0.430844,""],["ESTCI14","TENERIFE","SPAIN","ALL",28.44335,-16.28555,""],["ESTEL10","LAS PALMAS","SPAIN","ALL",28.118026,-15.458338,""],["ESZAM03","BILBAO","SPAIN","ALL",43.297639,-2.921805,""],["FIJYV01","JYVASKYLA","FINLAND","ALL",62.287,25.798,""],["FIKUO05","KUOPIO","FINLAND","ALL",62.847461,27.592775,""],["FIOLU03","OULU","FINLAND","ALL",65.052,25.58,""],["FIVAT04","HELSINKI","FINLAND","ALL",60.319,24.905,""],["FRBES22","BREST","FRANCE","ALL",48.43068,-4.45393,""],["FRBLG13","TOULOUSE","FRANCE","ALL",43.58987,1.29471,""],["FRBOR27","BELFORT","FRANCE","ALL",47.68161,6.83965,""],["FRBVE31","BRIVE","FRANCE","ALL",45.15287,1.487839,""],["FRCEE11","RENNES","FRANCE","ALL",48.109,-1.613,""],["FRCFE20","CLERMONT-FERRAND","FRANCE","ALL",45.785,3.132,""],["FRCFR29","CAEN","FRANCE","ALL",49.152,-0.474,""],["FRCMR26","WILLER-SUR-THUR","FRANCE","ALL",47.847738,7.074453,""],["FRCYQ35","NIORT","FRANCE","ALL",46.357232,-0.415741,""],["FRDIJ14","DIJON","FRANCE","ALL",47.345,5.077,""],["FRFLO01","TRESSES","FRANCE","ALL",44.837368,-0.48135,""],["FRGVL09","Paris NORTH","FRANCE","ALL",48.926,2.317,""],["FRIRE06","NANTES","FRANCE","ALL",47.213,-1.622,""],["FRLGQ25","ROUEN","FRANCE","ALL",49.361164,1.105183,""],["FRLOQ21","PAU","FRANCE","ALL",43.328177,-0.30541,""],["FRLSQ02","LILLE","FRANCE","ALL",50.5799,3.114,""],["FRMEG01","MEUNG SUR LOIRE","FRANCE","ALL",47.831,1.66319,""],["FRMGU17","MONTPELLIER","FRANCE","ALL",43.576,3.856,""],["FRMKO36","MALAKOFF","FRANCE","ALL",48.816,2.303,""],["FRNCE07","NICE","FRANCE","ALL",43.666,7.201,""],["FRPEE05","METZ","FRANCE","ALL",49.145669,6.161221,""],["FRPME15","TOURS","FRANCE","ALL",47.43763,0.713677,""],["FRQXB04","MARSEILLE","FRANCE","ALL",43.447,5.232,""],["FRRHE32","REIMS","FRANCE","ALL",49.27,3.98,""],["FRSSS16","GRENOBLE","FRANCE","ALL",45.171234,5.688887,""],["FRSXB12","STRASBOURG","FRANCE","ALL",48.537,7.681,""],["FRVEV03","LYON","FRANCE","ALL",45.7112,4.9549,""],["FRVJT01","VILLEJUST","FRANCE","ALL",48.68378,2.20819,""],["FRWSS10","PARIS SOUTH","FRANCE","ALL",48.725,2.319,""],["FRZJF24","ORLEANS","FRANCE","ALL",47.913312,1.944353,""],["GBABD19","ABERDEEN","UNITED KINGDOM","ALL",57.202463,-2.218642,""],["GBBAB68","BANBURY","UNITED KINGDOM","ALL",52.0732,-1.3166,""],["GBBAB69","BANBURY 2","UNITED KINGDOM","ALL",52.06129,-1.331785,""],["GBBAS38","BASILDON","UNITED KINGDOM","ALL",51.569,0.339,""],["GBBEL11","BELFAST","UNITED KINGDOM","ALL",54.6291,-5.8969,""],["GBBGK01","BASINGSTOKE","UNITED KINGDOM","ALL",51.291,-1.069,""],["GBBOS60","Boston","UNITED KINGDOM","ALL",52.969,0.022,""],["GBBRS01","BRISTOL","UNITED KINGDOM","ALL",51.525,-2.689,""],["GBCAX44","CARLISLE","UNITED KINGDOM","ALL",54.922521,-2.953994,""],["GBCDF35","CARDIFF","UNITED KINGDOM","ALL",51.475,-3.157,""],["GBCKX54","Exeter","UNITED KINGDOM","ALL",50.700812,-3.393274,""],["GBCMG40","CAMBRIDGE","UNITED KINGDOM","ALL",52.254,0.016,""],["GBCNB36","MAIDSTONE","UNITED KINGDOM","ALL",51.18651,0.392884,""],["GBCYY58","CLYWD","UNITED KINGDOM","ALL",53.289,-3.766,""],["GBEAT15","SOUTHAMPTON","UNITED KINGDOM","ALL",50.981952,-1.465101,""],["GBEAW57","EASTBOURNE","UNITED KINGDOM","ALL",50.79018,0.30101,""],["GBGAT08","NEWCASTLE","UNITED KINGDOM","ALL",54.926,-1.611,""],["GB-GGGCI52","GUERNSEY","GUERNSEY","ALL",49.432,-2.597,""],["GBHOU06","HOUNSLOW","UNITED KINGDOM","ALL",51.512475,-0.458307,""],["GBHUL46","HULL","UNITED KINGDOM","ALL",53.70044,-1.3972,""],["GB-IMIOM50","ISLE OF MAN","UNITED KINGDOM","ALL",54.143409,-4.506109,""],["GBINV37","INVERNESS","UNITED KINGDOM","ALL",57.488,-4.244,""],["GBIPS18","IPSWICH","UNITED KINGDOM","ALL",52.082,1.117,""],["GB-JESTH51","JERSEY","JERSEY","ALL",49.208,-2.196,""],["GBKND48","MORECAMBE","UNITED KINGDOM","ALL",54.058,-2.833,""],["GBLBA14","NORMANTON","UNITED KINGDOM","ALL",53.70044,-1.3972,""],["GBLGW22","GATWICK","UNITED KINGDOM","ALL",51.131,-0.177,""],["GBLLN47","SWANSEA","UNITED KINGDOM","ALL",51.621,-3.904,""],["GBLON10","LONDON CITY","UNITED KINGDOM","ALL",51.518,0.002,""],["GBLTT42","CRICK","UNITED KINGDOM","ALL",52.353767,-1.115715,""],["GBMIK24","MILTON KEYNES - CW","UNITED KINGDOM","ALL",51.992,-0.785,""],["GBMIN67","MINWORTH","UNITED KINGDOM","ALL",52.521027,-1.776503,""],["GBMOW03","GLASGOW","UNITED KINGDOM","ALL",55.8218,-4.036891,""],["GBNTG34","NOTTINGHAM","UNITED KINGDOM","ALL",52.928,-1.205,""],["GBNTH13","NORWICH","UNITED KINGDOM","ALL",52.662383,1.284837,""],["GBPLY12","PLYMOUTH","UNITED KINGDOM","ALL",50.422282,-4.086968,""],["GBRDN20","READING","UNITED KINGDOM","ALL",51.433,-0.971,""],["GBRRU55","REDRUTH","UNITED KINGDOM","ALL",50.228,-5.256,""],["GBSHE61","SHEFFIELD","UNITED KINGDOM","ALL",53.431,-1.242,""],["GBSTT56","DURHAM","UNITED KINGDOM","ALL",54.571,-1.281,""],["GBTON17","LIVINGSTON","UNITED KINGDOM","ALL",55.898736,-3.586647,""],["GBTWH63","PRINCES COURT","UNITED KINGDOM","ALL",51.508,-0.059,""],["GBWPS61","WELSHPOOL","UNITED KINGDOM","ALL",52.659,-3.134,""],["GBWRN23","WARRINGTON","UNITED KINGDOM","ALL",53.414,-2.612,""],["GHACC01","ACCRA","GHANA","ALL",5.595,-0.176,""],["GIGIB01","GIBRALTAR","GIBRALTAR","ALL",36.136,-5.349,""],["GRATH01","ATHENS","GREECE","ALL",38.073,23.76,""],["GRHER08","HERAKLION","GREECE","ALL",35.337,25.142,""],["GRSKG04","THESSALONIKI","GREECE","ALL",40.568,22.974,""],["HROSI01","OSIJEK","CROATIA","ALL",45.55926,18.63788,""],["HRSIN01","SPLIT","CROATIA","ALL",43.646744,16.647013,""],["HRZAG02","ZAGREB","CROATIA","ALL",45.9502,15.8235,""],["HUBUD03","BIATORBAGY","HUNGARY","ALL",47.50345,18.81338,""],["HUBUD04","BUDAPEST LAGERMAX","HUNGARY","ALL",47.3871,19.1172,""],["IEDUB02","DUBLIN GOOGLE","IRELAND","ALL",53.422972,-6.324251,""],["IEGWY04","GALWAY","IRELAND","ALL",53.304,-8.994,""],["IELMK03","LIMERICK","IRELAND","ALL",52.71892,-8.8711,""],["IEORK02","CORK","IRELAND","ALL",51.94,-8.551,""],["IEORK03","Ballycurreen Ind. Est.","IRELAND","ALL",51.865713,-8.475969,""],["IESAN01","DUBLIN","IRELAND","ALL",53.41687,-6.31598,""],["IESLI05","SLIGO","IRELAND","ALL",54.27368,-8.50053,""],["ILKAN01","KLA Corporation C/O Flying Cargo","ISRAEL","ALL",31.80263,34.75202,""],["ILKGT02","Kiryat Gat","ISRAEL","ALL",31.596,34.786,""],["ILKGT03","Kiryat Gat Flying Cargo","ISRAEL","ALL",31.598678,34.782571,""],["ILPTQ01","TEL AVIV","ISRAEL","ALL",31.99263,34.914361,""],["IQBGW01","BAGHDAD","IRAQ","ALL",33.295,44.443,""],["ISREY01","REYKJAVIK","ICELAND","ALL",64.138,-21.842,""],["ITAOI09","ANCONA","ITALY","ALL",43.574348,13.511826,""],["ITBRI05","BARI","ITALY","ALL",41.09,16.779,""],["ITBZO32","BOLZANO","ITALY","ALL",46.474884,11.332796,""],["ITCAG28","CAGLIARI","ITALY","ALL",39.306,9.084,""],["ITCTA29","CATANIA","ITALY","ALL",37.534219,14.965395,""],["ITDRI06","BOLOGNA","ITALY","ALL",44.563,11.379,""],["ITGOA16","GENOVA","ITALY","ALL",44.46216,8.901762,""],["ITMPO15","FIRENZE","ITALY","ALL",43.849,11.098,""],["ITMRC04","NAPOLI","ITALY","ALL",41.009,14.368,""],["ITPDA02","PADOVA","ITALY","ALL",45.389716,11.9331,""],["ITPEG10","PERUGIA","ITALY","ALL",43.07534,12.3456,""],["ITPMO11","PALERMO","ITALY","ALL",38.159,13.203,""],["ITPSB31","MILANO","ITALY","ALL",45.431,9.286,""],["ITQCZ12","CATANZARO","ITALY","ALL",38.898,16.521,""],["ITROM17","ROMA","ITALY","ALL",41.877334,12.359185,""],["ITTRN08","TORINO","ITALY","ALL",44.94821,7.54953,""],["ITVRN33","VERONA","ITALY","ALL",45.438281,10.858488,""],["JOAMM01","Amman","JORDAN","ALL",31.939,35.845,""],["KENBO01","NAIROBI","KENYA","ALL",-1.35065,36.89602,""],["KWKWI01","KUWAIT","KUWAIT","ALL",29.295,47.926,""],["KWKWI02","KUWAIT (AAMRO)","KUWAIT","ALL",28.972,48.083,""],["KZALA01","ALMATY","KAZAKHSTAN","ALL",43.41,76.97,""],["KZAST02","ASTANA","KAZAKHSTAN","ALL",51.029,71.466,""],["LTVNO02","VILNIUS","LITHUANIA","ALL",54.657749,25.159414,""],["LULUX01","LUXEMBOURG","LUXEMBOURG","ALL",49.595,6.222,""],["LVRIX01","RIGA","LATVIA","ALL",56.918,24.01,""],["MACAS01","CASABLANCA","MOROCCO","ALL",33.529161,-7.664639,""],["MKSKP01","SKOPJE","NORTH MACEDONIA","ALL",41.998,21.557,""],["MTLUQ01","LUQA","MALTA","ALL",35.897,14.485,""],["NGLOS02","LAGOS","NIGERIA","ALL",6.547,3.334,""],["NLAMS01","AMSTERDAM","NETHERLANDS","ALL",52.28,4.70122,""],["NLAMS03","AMSTERDAM","NETHERLANDS","ALL",52.28,4.70122,""],["NLBER06","BERINGE SE-EMEA","NETHERLANDS","ALL",51.28,5.73,""],["NLBON11","BORN","NETHERLANDS","ALL",51.063,5.822,""],["NLEIN10","BEST (DSC)","NETHERLANDS","ALL",51.491,5.389,""],["NLGLD05","EINDHOVEN","NETHERLANDS","ALL",51.47221,5.42567,""],["NLHEL07","HP Beringe - Central Good Return Warehouse","NETHERLANDS","ALL",51.333,5.918,""],["NLHEL07b","HP CRW - Central Reverse Warehouse","NETHERLANDS","ALL",51.333,5.918,""],["NLHEL07p","HP CRW - Central Reverse Warehouse","NETHERLANDS","ALL",51.333,5.918,""],["NLHEL08","BERINGE RDC","NETHERLANDS","ALL",51.28,5.73,""],["NLMEP04","MEPPEL","NETHERLANDS","ALL",52.68763,6.27182,""],["NLRTM06","ROTTERDAM","NETHERLANDS","ALL",51.941,4.409,""],["NLWEE01","DHL SUPPLY CHAIN","NETHERLANDS","ALL",51.277167,5.730306,""],["NOALN02","OSLO","NORWAY","ALL",59.977,10.996,""],["NOBGO03","BERGEN","NORWAY","ALL",60.463,5.346,""],["NOBOO08","BODO","NORWAY","ALL",67.29,14.403,""],["NOKIA_TELEFONICA","Telefónica Logística","SPAIN","ALL",40.33921,-3.71036,""],["NOTAE04","STAVANGER","NORWAY","ALL",58.868,5.716,""],["NOTOS07","TROMSO","NORWAY","ALL",69.67831,18.98871,""],["NOTRD05","TRONDHEIM","NORWAY","ALL",63.389,10.404,""],["OMRWI01","MUSCAT","OMAN","ALL",23.60019,58.30683,""],["OMRWI02","MUSCAT (AAMRO)","OMAN","ALL",23.570935,58.354429,""],["PKISB01","ISLAMABAD","PAKISTAN","ALL",33.661502,72.9126,""],["PKKHI03","KARACHI","PAKISTAN","ALL",24.919,67.016,""],["PKLHE02","LAHORE","PAKISTAN","ALL",31.452,74.324,""],["PLDAB03","KATOWICE","POLAND","ALL",50.225,18.988,""],["PLDAB28","DABROWA","POLAND","ALL",50.353,19.263,""],["PLGDN02","GDANSK","POLAND","ALL",54.382,18.697,""],["PLGDN10","GDANSK (COMP)","POLAND","ALL",54.364,18.47,""],["PLGLO04","POZNAN","POLAND","ALL",52.376638,16.86582,""],["PLKAT14","KATOWICE (COMP)","POLAND","ALL",50.261,19.012,""],["PLKRA15","KRAKOW","POLAND","ALL",50.053,19.951,""],["PLLOD17","LODZ (COMP)","POLAND","ALL",51.74599,19.335199,""],["PLLUL16","LUBLIN","POLAND","ALL",51.248,22.508,""],["PLPIA01","WARSAW","POLAND","ALL",52.075,21.009,""],["PLPOZ18","POZNAN (COMP)","POLAND","ALL",52.38582,16.78583,""],["PLSZZ19","SZCZECIN","POLAND","ALL",53.422596,14.487424,""],["PLTOR20","TORUN","POLAND","ALL",53.026,18.618,""],["PLWAW09","WARSAW (COMP)","POLAND","ALL",52.187,20.933,""],["PLWRO12","WROCLAW (COMP)","POLAND","ALL",51.084,17.065,""],["PTFNC05","FUNCHAL (MADEIRA)","PORTUGAL","ALL",32.659,-16.858,""],["PTLIS01","LISBON","PORTUGAL","ALL",38.7901,-9.1246,""],["PTOPO02","PORTO","PORTUGAL","ALL",41.2487,-8.62697,""],["PTPDL06","PONTA DELGADA (AZORES)","PORTUGAL","ALL",37.7749,-25.6219,""],["QADOH01","DOHA","QATAR","ALL",25.23591,51.59594,""],["ROBRV07","BRASOV","ROMANIA","ALL",45.658,25.621,""],["ROCLJ04","CLUJ-NAPOCA","ROMANIA","ALL",46.783737,23.534736,""],["ROCND05","CONSTANTA","ROMANIA","ALL",44.078,28.629,""],["ROCRA01","CRAIOVA","ROMANIA","ALL",44.325,23.798,""],["ROIAS06","IASI","ROMANIA","ALL",47.1739,27.5084,""],["ROOTP01","BUCHAREST","ROMANIA","ALL",44.540259,26.055762,""],["ROSBZ08","SIBIU","ROMANIA","ALL",45.837,24.067,""],["ROTSR03","TIMISOARA","ROMANIA","ALL",45.789,21.298,""],["RSBEG01","BELGRADE","SERBIA","ALL",44.948,20.284,""],["SADHA01","DHAHRAN","SAUDI ARABIA","ALL",26.243,50.198,""],["SAJED02","JEDDAH","SAUDI ARABIA","ALL",21.661,39.159,""],["SARUH03","RIYADH","SAUDI ARABIA","ALL",24.668,46.811,""],["SARUH04","RIYADH REVERSE","SAUDI ARABIA","ALL",24.668,46.811,""],["SAYNB05","YANBU","SAUDI ARABIA","ALL",24.07,38.116,""],["SEGOT01","GOTEBORG","SWEDEN","ALL",57.7927,12.0051,""],["SELLA07","LULEA","SWEDEN","ALL",65.628,22.055,""],["SENRK09","NORRKOPING","SWEDEN","ALL",58.418,15.674,""],["SEORB15","OREBRO","SWEDEN","ALL",59.214,15.156,""],["SEROS18","STOCKHOLM","SWEDEN","ALL",59.575,17.875,""],["SESDL21","SUNDSVALL","SWEDEN","ALL",62.394,17.254,""],["SESTP08","MALMO","SWEDEN","ALL",55.607,13.096,""],["SEUME02","UMEA","SWEDEN","ALL",63.849,20.217,""],["SEVBY19","VISBY","SWEDEN","ALL",57.624,18.316,""],["SEVXO14","VAXJO","SWEDEN","ALL",56.906,14.821,""],["SILJU03","LJUBLJANA","SLOVENIA","ALL",46.057774,14.54165,""],["SKBTS01","BRATISLAVA","SLOVAKIA","ALL",48.243545,17.35169,""],["SKKSC02","KOSICE","SLOVAKIA","ALL",48.692,21.274,""],["SNDKR02","DAKAR (DHLE)","SENEGAL","ALL",14.745,-17.487,""],["TRADA06","ADANA","TURKEY","ALL",36.98,35.36,""],["TRANK05","ANKARA","TURKEY","ALL",40.05839,32.59473,""],["TRASR13","KAYSERI","TURKEY","ALL",38.774,35.426,""],["TRAYT07","ANTALYA","TURKEY","ALL",36.879,30.71,""],["TRBTZ03","BURSA","TURKEY","ALL",40.182,28.923,""],["TRDYR10","DIYARBAKIR","TURKEY","ALL",37.8828,39.9913,""],["TRERZ08","ERZURUM","TURKEY","ALL",39.916,41.277,""],["TRESK12","ESKISEHIR","TURKEY","ALL",39.738,30.619,""],["TRGZT02","GAZIANTEP","TURKEY","ALL",37.07,37.436,""],["TRIZM05","IZMIR","TURKEY","ALL",38.434,27.216,""],["TRKEM01","ISTANBUL","TURKEY","ALL",41.147,28.919,""],["TRKEM01C","ISTANBUL","TURKEY","ALL",41.147,28.919,""],["TRSSX09","SAMSUN","TURKEY","ALL",41.2235,36.4912,""],["TRTBZ11","TRABZON","TURKEY","ALL",40.9742,39.6399,""],["UAIEV01","KIEV","UKRAINE","ALL",50.543,30.602,""],["UGKLA01","KAMPALA","UGANDA","ALL",0.328,32.603,""],["ZABFN07","BLOEMFONTEIN","SOUTH AFRICA","ALL",-29.126,26.155,""],["ZACPT02","CAPE TOWN","SOUTH AFRICA","ALL",-33.97589,18.58975,""],["ZADUR06","DURBAN","SOUTH AFRICA","ALL",-29.815,30.824,""],["ZAELS13","EAST LONDON","SOUTH AFRICA","ALL",-33.052,27.794,""],["ZAGRJ04","GEORGE","SOUTH AFRICA","ALL",-33.981025,22.457597,""],["ZAMDE08","JOHANNESBURG","SOUTH AFRICA","ALL",-26.027,28.269,""],["ZAPLZ03","PORT ELIZABETH","SOUTH AFRICA","ALL",-33.982,25.59861,""],["ZAPTG12","POLOKWANE","SOUTH AFRICA","ALL",-23.8745,29.437304,""],["AEAUH02","ABU DHABI","UNITED ARAB EMIRATES","NETAPP",24.431786,54.664124,"DAUH1"],["AEDXB05","DUBAI","UNITED ARAB EMIRATES","NETAPP",25.16,55.3,"DDXB1"],["AEJEA04","DHL Logistic LLC","UNITED ARAB EMIRATES","NETAPP",24.969,55.083,"DFTZ1"],["AFKBL01","KABUL","AFGHANISTAN","NETAPP",34.527,69.19,"DOAI1"],["ATINN04","INNSBRUCK","AUSTRIA","NETAPP",47.28474,11.54583,"DINN1"],["ATKDF06","GRAZ","AUSTRIA","NETAPP",46.96706,15.45295,"DGRZ1"],["ATSZG03","SALZBURG","AUSTRIA","NETAPP",47.82411,13.053442,"DSZG1"],["ATVIE01","VIENNA","AUSTRIA","NETAPP",48.141,16.455,"DVIE1"],["ATWFT09","LOCHAU","AUSTRIA","NETAPP",47.533,9.74,"DRKL1"],["ATWLS02","WELS","AUSTRIA","NETAPP",48.23867,14.23124,"DWLS1"],["BEBRU01","MECHELEN","BELGIUM","NETAPP",51.05,4.447,"DBRU1"],["CHDRD01","DERENDINGEN","SWITZERLAND","NETAPP",47.20364,7.58022,"DBRN1"],["CHRMA03","ZURICH","SWITZERLAND","NETAPP",47.530842,8.528198,"DZRH1"],["CHTVR08","RIVERA","SWITZERLAND","NETAPP",46.15621,8.9323,"DLUG1"],["CHVRN06","GENEVA","SWITZERLAND","NETAPP",46.222,6.062,"DGVA1"],["CYLCA01","LARNACA","CYPRUS","NETAPP",34.90674,33.5692,"DLCA1"],["CZRCY01","PRAGUE","CZECH REPUBLIC","NETAPP",49.963567,14.620693,"DPRG1"],["DEBER01","BERLIN","GERMANY","NETAPP",52.326283,13.463577,"DBER1"],["DEBFE12","BIELEFELD","GERMANY","NETAPP",51.929,8.584,"DBFE1"],["DEBRE13","BREMEN","GERMANY","NETAPP",53.0153,9.01795,"DBRE1"],["DECGN17","KÖLN","GERMANY","NETAPP",50.97765,6.88526,"DCGN1"],["DEERF26","ERFURT","GERMANY","NETAPP",50.987,11.118,"DERF1"],["DEHAJ05","HANNOVER","GERMANY","NETAPP",52.443,9.701,"DHAJ1"],["DEHAM04","HAMBURG","GERMANY","NETAPP",53.499,10.111,"DHAM1"],["DEKES11","DRESDEN","GERMANY","NETAPP",51.071079,13.788848,"DDRS1"],["DELEO09","STUTTGART","GERMANY","NETAPP",48.70551,9.24942,"DSTR1"],["DEMAG24","MAGDEBURG","GERMANY","NETAPP",52.1969,11.5988,"DCSO1"],["DEMHG34","MANNHEIM","GERMANY","NETAPP",49.47525,8.528,"DMHG1"],["DEMUC07","MUNICH","GERMANY","NETAPP",48.354,11.836,"DMUC1"],["DEMWA03","FRANKFURT","GERMANY","NETAPP",50.005,8.692,"DFRA1"],["DENUE08","NUREMBERG","GERMANY","NETAPP",49.52078,11.00533,"DNUE1"],["DEULM16","AUGSBURG","GERMANY","NETAPP",48.383,10.943,"DULM1"],["DEVIS21","VILLINGEN","GERMANY","NETAPP",48.085,8.547,"DVIS1"],["DKCPH02","COPENHAGEN","DENMARK","NETAPP",55.627,12.323,"DCPH1"],["DKVEJ01","FREDERICIA","DENMARK","NETAPP",55.55468,9.65919,"DAAR1"],["EGCAI03","GIZA","EGYPT","NETAPP",30.09,31.058,"DCAI1"],["ESCEG12","VALLADOLID","SPAIN","NETAPP",41.6029,-4.69707,"DVLL1"],["ESCXQ02","MADRID","SPAIN","NETAPP",40.13839,-3.65322,"DMAD1"],["ESDHM05","SEVILLA","SPAIN","NETAPP",37.42869,-5.97716,"DSVQ1"],["ESLCG16","La Coruña","SPAIN","NETAPP",43.328,-8.44,"DVGO1"],["ESSDM09","ZARAGOZA","SPAIN","NETAPP",41.642,-1.005,"DZAZ1"],["ESSFU01","BARCELONA","SPAIN","NETAPP",41.557,2.261,"DBCN1"],["ESSIL08","VALENCIA","SPAIN","NETAPP",39.437823,-0.430844,"DVLC1"],["ESTCI14","TENERIFE","SPAIN","NETAPP",28.44335,-16.28555,"DTFS1"],["ESZAM03","BILBAO","SPAIN","NETAPP",43.297639,-2.921805,"DBIO1"],["FIOLU03","OULU","FINLAND","NETAPP",65.052,25.58,"DOUL1"],["FIVAT04","HELSINKI","FINLAND","NETAPP",60.319,24.905,"DHEL1"],["FRBLG13","TOULOUSE","FRANCE","NETAPP",43.58987,1.29471,"DTLS1"],["FRCEE11","RENNES","FRANCE","NETAPP",48.109,-1.613,"DRNS1"],["FRCFE20","CLERMONT-FERRAND","FRANCE","NETAPP",45.785,3.132,"DCFE1"],["FRFLO01","TRESSES","FRANCE","NETAPP",44.837368,-0.48135,"DBOD1"],["FRGVL09","Paris NORTH","FRANCE","NETAPP",48.926,2.317,"DCDG1"],["FRLGQ25","ROUEN","FRANCE","NETAPP",49.361164,1.105183,"DURO1"],["FRLSQ02","LILLE","FRANCE","NETAPP",50.5799,3.114,"DLIL1"],["FRQXB04","MARSEILLE","FRANCE","NETAPP",43.447,5.232,"DMRS1"],["FRVEV03","LYON","FRANCE","NETAPP",45.7112,4.9549,"DLYS1"],["FRWSS10","PARIS SOUTH","FRANCE","NETAPP",48.725,2.319,"DORY1"],["GBABD19","ABERDEEN","UNITED KINGDOM","NETAPP",57.202463,-2.218642,"DABZ1"],["GBBRS01","BRISTOL","UNITED KINGDOM","NETAPP",51.525,-2.689,"DBRS1"],["GBCDF35","CARDIFF","UNITED KINGDOM","NETAPP",51.475,-3.157,"DCWL1"],["GBCMG40","CAMBRIDGE","UNITED KINGDOM","NETAPP",52.254,0.016,"DCBG1"],["GBEAT15","SOUTHAMPTON","UNITED KINGDOM","NETAPP",50.981952,-1.465101,"DSOU1"],["GBGAT08","NEWCASTLE","UNITED KINGDOM","NETAPP",54.926,-1.611,"DNCL1"],["GBHOU06","HOUNSLOW","UNITED KINGDOM","NETAPP",51.512475,-0.458307,"DLHR1"],["GBLBA14","NORMANTON","UNITED KINGDOM","NETAPP",53.70044,-1.3972,"DLBA1"],["GBLON10","LONDON CITY","UNITED KINGDOM","NETAPP",51.518,0.002,"DLCY1"],["GBMIK24","MILTON KEYNES - CW","UNITED KINGDOM","NETAPP",51.992,-0.785,"DMIK1"],["GBMIN67","MINWORTH","UNITED KINGDOM","NETAPP",52.521027,-1.776503,"DBHX1"],["GBRDN20","READING","UNITED KINGDOM","NETAPP",51.433,-0.971,"DRDG1"],["GBTON17","LIVINGSTON","UNITED KINGDOM","NETAPP",55.898736,-3.586647,"DEDI1"],["GBWRN23","WARRINGTON","UNITED KINGDOM","NETAPP",53.414,-2.612,"DMAN1"],["GRATH01","ATHENS","GREECE","NETAPP",38.073,23.76,"DATH1"],["HRZAG02","ZAGREB","CROATIA","NETAPP",45.9502,15.8235,"DZAG1"],["HUBUD03","BIATORBAGY","HUNGARY","NETAPP",47.50345,18.81338,"DBUD1"],["IELMK03","LIMERICK","IRELAND","NETAPP",52.71892,-8.8711,"DLMK1"],["IESAN01","DUBLIN","IRELAND","NETAPP",53.41687,-6.31598,"DDUB1"],["IQBGW01","BAGHDAD","IRAQ","NETAPP",33.295,44.443,"DBGW1"],["ITBRI05","BARI","ITALY","NETAPP",41.09,16.779,"DBRI1"],["ITCAG28","CAGLIARI","ITALY","NETAPP",39.306,9.084,"DCAG1"],["ITDRI06","BOLOGNA","ITALY","NETAPP",44.563,11.379,"DBLQ1"],["ITMPO15","FIRENZE","ITALY","NETAPP",43.849,11.098,"DFLR1"],["ITPDA02","PADOVA","ITALY","NETAPP",45.389716,11.9331,"DPDA1"],["ITPSB31","MILANO","ITALY","NETAPP",45.431,9.286,"DMXP1"],["ITROM17","ROMA","ITALY","NETAPP",41.877334,12.359185,"DFCO1"],["ITTRN08","TORINO","ITALY","NETAPP",44.94821,7.54953,"DTRN1"],["KENBO01","NAIROBI","KENYA","NETAPP",-1.35065,36.89602,"DNBO1"],["KWKWI02","KUWAIT (AAMRO)","KUWAIT","NETAPP",28.972,48.083,"DKWI1"],["KZALA01","ALMATY","KAZAKHSTAN","NETAPP",43.41,76.97,"DALA1"],["LULUX01","LUXEMBOURG","LUXEMBOURG","NETAPP",49.595,6.222,"DLUX1"],["NLAMS03","AMSTERDAM","NETHERLANDS","NETAPP",52.28,4.70122,"DAMS1"],["NLGLD05","EINDHOVEN","NETHERLANDS","NETAPP",51.47221,5.42567,"DEIN1"],["NLMEP04","MEPPEL","NETHERLANDS","NETAPP",52.68763,6.27182,"DMEP1"],["NOALN02","OSLO","NORWAY","NETAPP",59.977,10.996,"DOSL1"],["NOTAE04","STAVANGER","NORWAY","NETAPP",58.868,5.716,"DSVG1"],["OMRWI02","MUSCAT (AAMRO)","OMAN","NETAPP",23.570935,58.354429,"DMCT1"],["PKKHI03","KARACHI","PAKISTAN","NETAPP",24.919,67.016,"DKHI1"],["PLWAW09","WARSAW (COMP)","POLAND","NETAPP",52.187,20.933,"DWAW1"],["PLWRO12","WROCLAW (COMP)","POLAND","NETAPP",51.084,17.065,"DWRO1"],["PTLIS01","LISBON","PORTUGAL","NETAPP",38.7901,-9.1246,"DLIS1"],["PTOPO02","PORTO","PORTUGAL","NETAPP",41.2487,-8.62697,"DOPO1"],["QADOH01","DOHA","QATAR","NETAPP",25.23591,51.59594,"DDOH1"],["ROOTP01","BUCHAREST","ROMANIA","NETAPP",44.540259,26.055762,"DBUH1"],["SADHA01","DHAHRAN","SAUDI ARABIA","NETAPP",26.243,50.198,"DDHA1"],["SAJED02","JEDDAH","SAUDI ARABIA","NETAPP",21.661,39.159,"DJED1"],["SARUH03","RIYADH","SAUDI ARABIA","NETAPP",24.668,46.811,"DRUH1"],["SEGOT01","GOTEBORG","SWEDEN","NETAPP",57.7927,12.0051,"DGOT1"],["SENRK09","NORRKOPING","SWEDEN","NETAPP",58.418,15.674,"DLPI1"],["SEROS18","STOCKHOLM","SWEDEN","NETAPP",59.575,17.875,"DARN1"],["SEVXO14","VAXJO","SWEDEN","NETAPP",56.906,14.821,"DVXO1"],["SILJU03","LJUBLJANA","SLOVENIA","NETAPP",46.057774,14.54165,"DLJU1"],["TRKEM01","ISTANBUL","TURKEY","NETAPP",41.147,28.919,"DIST1"],["ATVIE01","VIENNA","AUSTRIA","COLT",48.140661,16.454662,""],["BEBRU01","MECHELEN","BELGIUM","COLT",51.05,4.447,""],["CHRMA03","ZURICH","SWITZERLAND","COLT",47.530842,8.528198,""],["CHTVR08","RIVERA","SWITZERLAND","COLT",46.15621,8.9323,""],["CHVRN06","GENEVA","SWITZERLAND","COLT",46.222,6.062,""],["DEBER01","BERLIN","GERMANY","COLT",52.326283,13.463577,""],["DEDUS02","DUSSELDORF","GERMANY","COLT",51.12329,6.96549,""],["DEHAJ05","HANNOVER","GERMANY","COLT",52.443,9.701,""],["DEHAM04","HAMBURG","GERMANY","COLT",53.532,10.098,""],["DELEO09","STUTTGART","GERMANY","COLT",48.70551,9.24942,""],["DEMUC07","MUNICH","GERMANY","COLT",48.354,11.836,""],["DEMWA03","FRANKFURT","GERMANY","COLT",50.005,8.692,""],["DKCPH02","COPENHAGEN","DENMARK","COLT",55.627,12.323,""],["ESCXQ02","MADRID","SPAIN","COLT",40.13839,-3.65322,""],["ESSFU01","BARCELONA","SPAIN","COLT",41.557,2.261,""],["ESSIL08","VALENCIA","SPAIN","COLT",39.437823,-0.430844,""],["ESZAM03","BILBAO","SPAIN","COLT",43.297639,-2.921805,""],["FIVAT04","HELSINKI","FINLAND","COLT",60.319,24.905,""],["FRBLG13","TOULOUSE","FRANCE","COLT",43.58987,1.29471,""],["FRCEE11","RENNES","FRANCE","COLT",48.109,-1.613,""],["FRFLO01","TRESSES","FRANCE","COLT",44.837368,-0.48135,""],["FRGVL09","Paris NORTH","FRANCE","COLT",48.926,2.317,""],["FRLSQ02","LILLE","FRANCE","COLT",50.5799,3.114,""],["FRMKO36","MALAKOFF","FRANCE","COLT",48.816,2.303,""],["FRQXB04","MARSEILLE","FRANCE","COLT",43.447,5.232,""],["FRSXB12","STRASBOURG","FRANCE","COLT",48.537,7.681,""],["FRVEV03","LYON","FRANCE","COLT",45.7112,4.9549,""],["FRWSS10","PARIS SOUTH","FRANCE","COLT",48.725,2.319,""],["GBBGK01","BASINGSTOKE","UNITED KINGDOM","COLT",51.291,-1.069,""],["GBHOU06","HOUNSLOW","UNITED KINGDOM","COLT",51.512475,-0.458307,""],["GBLON10","LONDON CITY","UNITED KINGDOM","COLT",51.518,0.002,""],["GBMIN67","MINWORTH","UNITED KINGDOM","COLT",52.521027,-1.776503,""],["GBTON17","LIVINGSTON","UNITED KINGDOM","COLT",55.898736,-3.586647,""],["GBTWH63","PRINCES COURT","UNITED KINGDOM","COLT",51.508,-0.059,""],["GRATH01","ATHENS","GREECE","COLT",38.073,23.76,""],["IESAN01","DUBLIN","IRELAND","COLT",53.41687,-6.31598,""],["ITPSB31","MILANO","ITALY","COLT",45.431,9.286,""],["ITROM17","ROMA","ITALY","COLT",41.877334,12.359185,""],["ITTRN08","TORINO","ITALY","COLT",44.94821,7.54953,""],["NLAMS03","AMSTERDAM","NETHERLANDS","COLT",52.28,4.70122,""],["NOALN02","OSLO","NORWAY","COLT",59.977,10.996,""],["PTLIS01","LISBON","PORTUGAL","COLT",38.7901,-9.1246,""],["PTOPO02","PORTO","PORTUGAL","COLT",41.2487,-8.62697,""],["RSBEG01","BELGRADE","SERBIA","COLT",44.948,20.284,""],["SEROS18","STOCKHOLM","SWEDEN","COLT",59.575,17.875,""],["TRKEM01","ISTANBUL","TURKEY","COLT",40.91583,29.33593,""]];
+// [code, name, country, layer, lat, lon, extra]
+const WH = RAW.map(r => ({code:r[0], name:r[1], country:r[2], layer:r[3], lat:r[4], lon:r[5], extra:r[6]}));
+const COLORS = {ALL:'#222', NETAPP:'#01579B', COLT:'#5E9E2E'};
+const CANDIDATES = 25, SHOW_FIRST = 10;
+const OSRM = 'https://router.project-osrm.org';
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+
+const state = {layer:'ALL', sort:'time', origin:null, results:null, showAll:false, selected:null, alts:[]};
+const $ = id => document.getElementById(id);
+
+function haversine(a, b){
+  const R = 6371, toR = x => x*Math.PI/180;
+  const dLat = toR(b.lat-a.lat), dLon = toR(b.lon-a.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function fmtTime(sec){
+  if (sec == null) return '–';
+  const m = Math.round(sec/60);
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m/60), mm = m % 60;
+  return h + ' h ' + String(mm).padStart(2,'0') + ' min';
+}
+function fmtKm(m){ return m == null ? '–' : (m/1000 >= 100 ? Math.round(m/1000) : (m/1000).toFixed(1)) + ' km'; }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function parseCoords(q){
+  const m = q.trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = +m[1], lon = +m[2];
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return {lat, lon, label: lat.toFixed(5) + ', ' + lon.toFixed(5)};
+}
+
+// ---------- map ----------
+let map = null, whLayer = null, originMarker = null, routeLine = null, hiLayer = null;
+if (window.L){
+  map = L.map('map', {zoomControl:true}).setView([48, 15], 4);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  whLayer = L.layerGroup().addTo(map);
+  hiLayer = L.layerGroup().addTo(map);
+}
+function drawWarehouses(){
+  if (!map) return;
+  whLayer.clearLayers();
+  WH.filter(w => w.layer === state.layer).forEach(w => {
+    L.circleMarker([w.lat, w.lon], {radius:5, color:'#fff', weight:1, fillColor:COLORS[w.layer], fillOpacity:.9})
+      .bindTooltip(esc(w.code) + ' – ' + esc(w.name)).addTo(whLayer);
+  });
+}
+
+// ---------- search ----------
+async function geocode(q){
+  const url = NOMINATIM + '?format=jsonv2&limit=5&q=' + encodeURIComponent(q);
+  const r = await fetch(url, {headers:{'Accept-Language':'en'}});
+  if (!r.ok) throw new Error('Address search failed (' + r.status + ')');
+  const js = await r.json();
+  return js.map(x => ({lat:+x.lat, lon:+x.lon, label:x.display_name}));
+}
+
+async function roadTable(origin, list){
+  const coords = [origin, ...list].map(p => p.lon.toFixed(6) + ',' + p.lat.toFixed(6)).join(';');
+  const url = OSRM + '/table/v1/driving/' + coords + '?sources=0&annotations=duration,distance';
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Routing service error (' + r.status + ')');
+  const js = await r.json();
+  if (js.code !== 'Ok') throw new Error('Routing service: ' + (js.message || js.code));
+  return list.map((w, i) => ({...w, dur: js.durations[0][i+1], dist: js.distances[0][i+1]}));
+}
+
+function setBusy(b){ $('go').disabled = b; $('go').textContent = b ? 'Searching…' : 'Search'; }
+function message(html, err){ $('results').innerHTML = '<div class="msg' + (err ? ' err' : '') + '">' + html + '</div>'; }
+
+async function compute(){
+  if (!state.origin) return;
+  const o = state.origin;
+  const pool = WH.filter(w => w.layer === state.layer)
+    .map(w => ({...w, air: haversine(o, w)}))
+    .sort((a, b) => a.air - b.air)
+    .slice(0, CANDIDATES);
+  message('Calculating road distances…');
+  setBusy(true);
+  try{
+    state.results = await roadTable(o, pool);
+    state.showAll = false; state.selected = null;
+    render();
+    if (state.results.length) selectRow(sorted()[0]);
+  }catch(e){
+    message('Could not calculate road distances: ' + esc(e.message) + '<br>Please try again in a few seconds.', true);
+  }finally{ setBusy(false); }
+}
+
+function sorted(){
+  const key = state.sort === 'km' ? 'dist' : 'dur';
+  return [...state.results].sort((a, b) => {
+    const av = a[key], bv = b[key];
+    if (av == null && bv == null) return a.air - b.air;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    return av - bv;
+  });
+}
+
+function render(){
+  if (!state.results) return;
+  const list = sorted();
+  const shown = state.showAll ? list : list.slice(0, SHOW_FIRST);
+  const o = state.origin;
+  let html = '';
+  shown.forEach((w, i) => {
+    const g = 'https://www.google.com/maps/dir/?api=1&origin=' + o.lat + ',' + o.lon + '&destination=' + w.lat + ',' + w.lon + '&travelmode=driving';
+    const noRoute = w.dur == null;
+    html += '<div class="item" data-k="' + i + '">' +
+      '<div class="rank">' + (i+1) + '</div>' +
+      '<div><div class="code">' + esc(w.code) + '<span class="tag ' + w.layer + '">' + (w.layer === 'ALL' ? 'ALL EMEA' : w.layer === 'NETAPP' ? 'NetApp' : 'COLT') + '</span></div>' +
+      '<div class="sub">' + esc(w.name) + ', ' + esc(w.country) + (w.extra ? ' · ' + esc(w.extra) : '') + '</div>' +
+      '<div class="sub">Air distance: ' + Math.round(w.air) + ' km</div></div>' +
+      '<div class="nums">' + (noRoute ? '<div class="km">no road route</div>' :
+        '<div class="time">' + fmtTime(w.dur) + '</div><div class="km">' + fmtKm(w.dist) + '</div>') +
+      '<a class="gm" href="' + g + '" target="_blank" rel="noopener">Google Maps ↗</a></div>' +
+      '</div>';
+  });
+  if (!state.showAll && list.length > SHOW_FIRST)
+    html += '<button class="more" id="more" type="button">Show ' + (list.length - SHOW_FIRST) + ' more</button>';
+  $('results').innerHTML = html || '<div class="msg">No warehouses in this list.</div>';
+  $('results').querySelectorAll('.item').forEach(el => {
+    el.addEventListener('click', ev => { if (ev.target.closest('a')) return; selectRow(shown[+el.dataset.k]); });
+  });
+  const m = $('more'); if (m) m.onclick = () => { state.showAll = true; render(); };
+  markSelected(shown);
+  if (map){
+    hiLayer.clearLayers();
+    shown.forEach((w, i) => {
+      L.marker([w.lat, w.lon], {icon: L.divIcon({className:'', html:'<div class="rank" style="box-shadow:0 1px 4px rgba(0,0,0,.4)">' + (i+1) + '</div>', iconSize:[28,28], iconAnchor:[14,14]})})
+        .bindTooltip(esc(w.code) + ' – ' + fmtTime(w.dur) + ', ' + fmtKm(w.dist)).on('click', () => selectRow(w)).addTo(hiLayer);
+    });
+  }
+}
+function markSelected(shown){
+  $('results').querySelectorAll('.item').forEach(el => el.classList.toggle('sel', shown[+el.dataset.k] === state.selected));
+}
+
+async function selectRow(w){
+  state.selected = w;
+  const shown = state.showAll ? sorted() : sorted().slice(0, SHOW_FIRST);
+  markSelected(shown);
+  if (!map) return;
+  if (routeLine){ map.removeLayer(routeLine); routeLine = null; }
+  const o = state.origin;
+  if (w.dur == null){ map.fitBounds([[o.lat,o.lon],[w.lat,w.lon]], {padding:[40,40]}); return; }
+  try{
+    const url = OSRM + '/route/v1/driving/' + o.lon + ',' + o.lat + ';' + w.lon + ',' + w.lat + '?overview=full&geometries=geojson';
+    const r = await fetch(url); const js = await r.json();
+    if (state.selected !== w || js.code !== 'Ok') return;
+    routeLine = L.geoJSON(js.routes[0].geometry, {style:{color:'#D40511', weight:5, opacity:.85}}).addTo(map);
+    map.fitBounds(routeLine.getBounds(), {padding:[40,40]});
+  }catch(e){ map.fitBounds([[o.lat,o.lon],[w.lat,w.lon]], {padding:[40,40]}); }
+}
+
+function setOrigin(o){
+  state.origin = o;
+  $('origin').innerHTML = 'From: <b>' + esc(o.label) + '</b>';
+  if (map){
+    if (originMarker) map.removeLayer(originMarker);
+    originMarker = L.marker([o.lat, o.lon], {icon: L.divIcon({className:'', html:'<div class="pin-origin"></div>', iconSize:[18,18], iconAnchor:[9,9]}), zIndexOffset:1000})
+      .bindTooltip('Start address').addTo(map);
+  }
+  compute();
+}
+function renderAlts(){
+  const box = $('alts'); box.innerHTML = '';
+  if (state.alts.length < 2) return;
+  state.alts.forEach((a, i) => {
+    if (a === state.origin) return;
+    const b = document.createElement('button'); b.type = 'button'; b.title = a.label;
+    b.textContent = 'Did you mean: ' + a.label; b.onclick = () => { setOrigin(a); renderAlts(); };
+    box.appendChild(b);
+  });
+}
+
+$('f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  const c = parseCoords(q);
+  if (c){ state.alts = []; renderAlts(); setOrigin(c); return; }
+  setBusy(true); message('Looking up the address…');
+  try{
+    const res = await geocode(q);
+    if (!res.length){ message('Address not found. Try adding the city or country, or use coordinates.', true); setBusy(false); return; }
+    state.alts = res; setOrigin(res[0]); renderAlts();
+  }catch(e){ message(esc(e.message) + '. Please try again.', true); setBusy(false); }
+});
+$('seg').querySelectorAll('button').forEach(b => {
+  b.querySelector('.n').textContent = WH.filter(w => w.layer === b.dataset.l).length + ' warehouses';
+  b.addEventListener('click', () => {
+    state.layer = b.dataset.l;
+    $('seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    drawWarehouses(); compute();
+  });
+});
+$('sort').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  state.sort = b.dataset.s;
+  $('sort').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  if (state.results){ state.showAll = false; render(); selectRow(sorted()[0]); }
+}));
+drawWarehouses();
+</script>
+</body>
+</html>
