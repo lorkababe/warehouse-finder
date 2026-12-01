@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Warehouse Finder – nearest warehouse by road</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script defer src="https://cloud.umami.is/script.js" data-website-id="effef43f-713a-4545-b797-eebaae82e3de" data-domains="lorkababe.github.io"></script>
 <style>
   :root{
     --yellow:#FFCC00; --yellow-soft:#FFE57F; --red:#D40511; --red-dark:#A8040D;
@@ -113,6 +114,9 @@ const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 
 const state = {layer:'ALL', sort:'time', origin:null, results:null, showAll:false, selected:null, alts:[]};
 const $ = id => document.getElementById(id);
+// Usage stats (Umami): counts actions only, never the searched address.
+function track(name, data){ try{ if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data); }catch(e){} }
+const LIST_NAME = {ALL:'ALL EMEA', NETAPP:'NetApp', COLT:'COLT'};
 
 function haversine(a, b){
   const R = 6371, toR = x => x*Math.PI/180;
@@ -191,6 +195,7 @@ async function compute(){
     render();
     if (state.results.length) selectRow(sorted()[0]);
   }catch(e){
+    track('Routing error', {list: LIST_NAME[state.layer]});
     message('Could not calculate road distances: ' + esc(e.message) + '<br>Please try again in a few seconds.', true);
   }finally{ setBusy(false); }
 }
@@ -229,9 +234,14 @@ function render(){
     html += '<button class="more" id="more" type="button">Show ' + (list.length - SHOW_FIRST) + ' more</button>';
   $('results').innerHTML = html || '<div class="msg">No warehouses in this list.</div>';
   $('results').querySelectorAll('.item').forEach(el => {
-    el.addEventListener('click', ev => { if (ev.target.closest('a')) return; selectRow(shown[+el.dataset.k]); });
+    el.addEventListener('click', ev => {
+      const rank = +el.dataset.k + 1;
+      if (ev.target.closest('a')){ track('Google Maps click', {list: LIST_NAME[state.layer], rank}); return; }
+      track('Result click', {list: LIST_NAME[state.layer], rank});
+      selectRow(shown[+el.dataset.k]);
+    });
   });
-  const m = $('more'); if (m) m.onclick = () => { state.showAll = true; render(); };
+  const m = $('more'); if (m) m.onclick = () => { track('Show more', {list: LIST_NAME[state.layer]}); state.showAll = true; render(); };
   markSelected(shown);
   if (map){
     hiLayer.clearLayers();
@@ -288,23 +298,26 @@ $('f').addEventListener('submit', async ev => {
   const q = $('q').value.trim();
   if (!q) return;
   const c = parseCoords(q);
-  if (c){ state.alts = []; renderAlts(); setOrigin(c); return; }
+  if (c){ track('Search', {list: LIST_NAME[state.layer], input: 'coordinates'}); state.alts = []; renderAlts(); setOrigin(c); return; }
   setBusy(true); message('Looking up the address…');
   try{
     const res = await geocode(q);
-    if (!res.length){ message('Address not found. Try adding the city or country, or use coordinates.', true); setBusy(false); return; }
+    if (!res.length){ track('Search - address not found', {list: LIST_NAME[state.layer]}); message('Address not found. Try adding the city or country, or use coordinates.', true); setBusy(false); return; }
+    track('Search', {list: LIST_NAME[state.layer], input: 'address'});
     state.alts = res; setOrigin(res[0]); renderAlts();
   }catch(e){ message(esc(e.message) + '. Please try again.', true); setBusy(false); }
 });
 $('seg').querySelectorAll('button').forEach(b => {
   b.querySelector('.n').textContent = WH.filter(w => w.layer === b.dataset.l).length + ' warehouses';
   b.addEventListener('click', () => {
+    if (state.layer !== b.dataset.l) track('List switch', {list: LIST_NAME[b.dataset.l]});
     state.layer = b.dataset.l;
     $('seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     drawWarehouses(); compute();
   });
 });
 $('sort').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  if (state.sort !== b.dataset.s) track('Sort change', {sort: b.dataset.s});
   state.sort = b.dataset.s;
   $('sort').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   if (state.results){ state.showAll = false; render(); selectRow(sorted()[0]); }
